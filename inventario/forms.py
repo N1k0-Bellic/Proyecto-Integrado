@@ -41,6 +41,9 @@ class LotesForm(forms.ModelForm):
             'max': FECHA_VENCIMIENTO_MAX.isoformat(),
         })
 
+        if self.instance and self.instance.pk:
+            self.fields['existencias'].disabled = True
+
     def clean_fecha_vencimiento(self):
         fecha = self.cleaned_data.get('fecha_vencimiento')
         if fecha is None:
@@ -59,8 +62,15 @@ class LotesForm(forms.ModelForm):
         if not identificador:
             raise forms.ValidationError("Debes ingresar un identificador de lote.")
 
+        es_edicion = bool(self.instance and self.instance.pk)
+        identificador_original = (self.instance.identificador or '').strip() if es_edicion else ''
+
+        # Si estamos editando y el identificador no cambió, permitimos guardar fecha/ubicación/producto sin trabas
+        if es_edicion and identificador.lower() == identificador_original.lower():
+            return identificador
+
         query = Lote.objects.filter(identificador__iexact=identificador)
-        if self.instance and self.instance.pk:
+        if es_edicion:
             query = query.exclude(pk=self.instance.pk)
 
         if query.exists():
@@ -69,6 +79,9 @@ class LotesForm(forms.ModelForm):
         return identificador
 
     def clean_existencias(self):
+        if self.instance and self.instance.pk:
+            return self.instance.existencias
+
         existencias = self.cleaned_data.get('existencias')
         if existencias is not None and existencias > MAX_EXISTENCIAS_LOTE:
             raise forms.ValidationError(
