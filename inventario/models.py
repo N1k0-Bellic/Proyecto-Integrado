@@ -1,4 +1,6 @@
+import re
 import uuid
+from datetime import date
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -7,12 +9,28 @@ from django.db.models import Sum
 from django.utils import timezone
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
-from datetime import date
 
 UMBRAL_STOCK_BAJO = 10
 FECHA_VENCIMIENTO_MIN = date(1901, 1, 1)
 FECHA_VENCIMIENTO_MAX = date(2099, 12, 31)
 MAX_EXISTENCIAS_LOTE = 999999
+
+
+def generar_codigo_producto():
+    codigos = Producto.objects.filter(codigo__istartswith="PROD-").values_list(
+        "codigo", flat=True
+    )
+    numeros = [
+        int(coincidencia.group(1))
+        for codigo in codigos
+        if (coincidencia := re.fullmatch(r"PROD-(\d+)", codigo, re.IGNORECASE))
+    ]
+    siguiente = max(numeros, default=0) + 1
+    codigo = f"PROD-{siguiente:03d}"
+    while Producto.objects.filter(codigo__iexact=codigo).exists():
+        siguiente += 1
+        codigo = f"PROD-{siguiente:03d}"
+    return codigo
 
 
 def _incluir_en_update_fields(kwargs, *campos):
@@ -84,8 +102,15 @@ class Producto(models.Model):
             self.estado = self.Estado.STOCK_BAJO
 
     def save(self, *args, **kwargs):
+        codigo_original = self.codigo or ""
+        self.codigo = codigo_original.strip().upper()
+        if not self.codigo:
+            self.codigo = generar_codigo_producto()
+
         self.actualizar_estado()
         _incluir_en_update_fields(kwargs, "estado")
+        if self.codigo != codigo_original:
+            _incluir_en_update_fields(kwargs, "codigo")
         super().save(*args, **kwargs)
 
 

@@ -93,6 +93,40 @@ class ProductosFuncionalesTests(BasePruebasFuncionales):
         self.assertContains(listado, "Producto nuevo funcional")
         self.assertEqual(Producto.objects.filter(codigo="FUNC-PROD-002").count(), 1)
 
+    def test_genera_codigo_consecutivo_si_se_deja_vacio(self):
+        respuesta = self.client.post(
+            reverse("producto_create"),
+            self.datos_producto(codigo=""),
+        )
+
+        self.assertRedirects(respuesta, reverse("producto_list"))
+        self.assertEqual(Producto.objects.get(nombre="Producto nuevo funcional").codigo, "PROD-001")
+
+    def test_codigo_generado_incrementa_desde_el_mayor_existente(self):
+        self.crear_producto(codigo="PROD-009")
+
+        respuesta = self.client.post(
+            reverse("producto_create"),
+            self.datos_producto(codigo=""),
+        )
+
+        self.assertRedirects(respuesta, reverse("producto_list"))
+        self.assertEqual(Producto.objects.get(nombre="Producto nuevo funcional").codigo, "PROD-010")
+
+    def test_codigo_manual_se_guarda_en_mayusculas(self):
+        respuesta = self.client.post(
+            reverse("producto_create"),
+            self.datos_producto(codigo="manual-abc-01"),
+        )
+
+        self.assertRedirects(respuesta, reverse("producto_list"))
+        self.assertTrue(Producto.objects.filter(codigo="MANUAL-ABC-01").exists())
+
+    def test_normaliza_codigo_a_mayusculas_al_guardar_modelo(self):
+        producto = self.crear_producto(codigo="codigo-manual")
+
+        self.assertEqual(producto.codigo, "CODIGO-MANUAL")
+
     def test_rechaza_codigo_duplicado(self):
         producto = self.crear_producto()
 

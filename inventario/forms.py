@@ -3,7 +3,7 @@ from datetime import date
 
 from django import forms
 
-from .models import Categoria, Entrada, Lote, Producto, Salida
+from .models import Categoria, Entrada, Lote, Producto, Salida, generar_codigo_producto
 
 FECHA_VENCIMIENTO_MIN = date(1901, 1, 1)
 FECHA_VENCIMIENTO_MAX = date(2099, 12, 31)
@@ -101,10 +101,21 @@ class ProductoForm(forms.ModelForm):
             'esta_activo': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['codigo'].required = False
+        self.fields['codigo'].help_text = (
+            "Déjalo vacío para generar un código consecutivo automáticamente "
+            "(PROD-001, PROD-002, ...), o escribe uno propio."
+        )
+
     def clean_codigo(self):
         codigo = (self.cleaned_data.get('codigo') or '').strip()
         if not codigo:
-            raise forms.ValidationError("Debes ingresar un código de producto.")
+            if self.instance and self.instance.pk:
+                return self.instance.codigo
+            return generar_codigo_producto()
+        codigo = codigo.upper()
 
         query = Producto.objects.filter(codigo__iexact=codigo)
 
